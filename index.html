@@ -44,7 +44,10 @@ h1{margin:0 0 6px;font-size:28px}
 .stage{text-align:center}
 canvas#wheel{width:100%;max-width:600px;height:auto;aspect-ratio:1;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 #result{margin:4px 0 0;font-size:18px;font-weight:600;min-height:28px}
-#snd{font-size:14px;padding:6px 14px;margin-top:6px;background:transparent;color:var(--ink);border:2px solid var(--line)}
+.opts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin-top:8px}
+.opts .btn{font-size:14px;padding:6px 14px;background:transparent;color:var(--ink);border:2px solid var(--line)}
+.opts label{font-size:14px;display:flex;align-items:center;gap:6px;cursor:pointer;padding:6px 12px;border:2px solid var(--line);border-radius:9px}
+.opts input{width:18px;height:18px;margin:0}
 #fw{position:fixed;inset:0;pointer-events:none;z-index:5}
 #banner{display:none;position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:6;background:var(--gold);color:#fff;font-size:38px;font-weight:800;padding:10px 40px;border:4px solid #fff;border-radius:16px;text-shadow:2px 2px 0 #c88c14;white-space:nowrap}
 @media (max-width:860px){.app{grid-template-columns:1fr}.stage{order:-1}#banner{font-size:26px;padding:8px 24px}}
@@ -76,7 +79,11 @@ canvas#wheel{width:100%;max-width:600px;height:auto;aspect-ratio:1;cursor:pointe
   <section class="stage">
     <canvas id="wheel" width="600" height="600" aria-label="룰렛 (누르면 돌아갑니다)"></canvas>
     <p id="result" aria-live="polite">확률을 설정하고 룰렛을 눌러 돌려 보세요!</p>
-    <button class="btn" id="snd" aria-label="효과음 켜기/끄기"></button>
+    <div class="opts">
+      <label><input type="checkbox" id="skip"> ⏩ 스킵</label>
+      <button class="btn" id="snd" aria-label="효과음 켜기/끄기"></button>
+      <button class="btn" id="share">🔗 링크 복사</button>
+    </div>
   </section>
 </div>
 <canvas id="fw"></canvas>
@@ -152,7 +159,7 @@ function renderList(focusIdx) {
     nm.value = it.name; nm.placeholder = `${i + 1}번 칸`; pb.value = it.prob;
     if (picks.has(i)) { chk.classList.add("on"); chk.textContent = "✓"; }
     nm.disabled = pb.disabled = spinning;
-    nm.addEventListener("input", () => { it.name = nm.value; draw(); });
+    nm.addEventListener("input", () => { it.name = nm.value; save(); draw(); });
     pb.addEventListener("input", () => {
       let v = pb.value.replace(/[^0-9.]/g, "");
       const d = v.indexOf(".");
@@ -202,6 +209,7 @@ function update() {
   }
   $("spin").disabled = spinning || !ok;
   $("cntBtn").disabled = $("cntIn").disabled = spinning;
+  save();
   if (document.activeElement !== $("cntIn")) $("cntIn").value = items.length;
   $("add").disabled = spinning || items.length >= MAX_ITEMS;
   $("avg").disabled = $("rand").disabled = spinning;
@@ -364,6 +372,7 @@ $("snd").onclick = () => {
 paintSnd();
 
 /* ---------- 돌리기 ---------- */
+let spinDur = 4;
 function startSpin() {
   if (spinning || !valid()) return;
   if (document.activeElement) document.activeElement.blur();
@@ -376,7 +385,9 @@ function startSpin() {
   const mod = x => ((x % 360) + 360) % 360;
   const extra = mod(mod(-before - offset) - rotation);
   spinStart = rotation;
-  spinTarget = rotation + 360 * (5 + Math.floor(Math.random() * 4)) + extra;
+  const fast = $("skip").checked;
+  spinDur = fast ? 0.9 : 4;
+  spinTarget = rotation + 360 * (fast ? 2 : 5 + Math.floor(Math.random() * 4)) + extra;
   spinTime = 0; spinning = true; fwTimer = 0; particles = [];
   lastTickIdx = -1; ac();
   $("banner").style.display = "none";
@@ -420,7 +431,7 @@ function loop(now) {
   const dt = Math.min((now - last) / 1000, 0.1); last = now;
   if (spinning) {
     spinTime += dt;
-    const t = Math.min(spinTime / 4, 1), eased = 1 - (1 - t) ** 4;
+    const t = Math.min(spinTime / spinDur, 1), eased = 1 - (1 - t) ** 4;
     rotation = spinStart + (spinTarget - spinStart) * eased;
     tickCheck();
     if (t >= 1) {
@@ -438,6 +449,60 @@ function loop(now) {
   stepFw(dt);
   requestAnimationFrame(loop);
 }
+/* ---------- 저장 / 공유 링크 ---------- */
+const KEY = "roulette-state-v1";
+let saveT = 0;
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    try { localStorage.setItem(KEY, JSON.stringify({ items: items.map(i => [i.name, i.prob]), skip: $("skip").checked })); } catch (e) {}
+  }, 300);
+}
+const b64e = s => {
+  let bin = ""; new TextEncoder().encode(s).forEach(x => bin += String.fromCharCode(x));
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+const b64d = s => {
+  s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "=";
+  return new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCodeAt(0)));
+};
+function cleanProb(v) {
+  v = String(v).replace(/[^0-9.]/g, "");
+  const d = v.indexOf(".");
+  if (d >= 0) v = v.slice(0, d + 1) + v.slice(d + 1).replace(/\./g, "");
+  return v.slice(0, 30);
+}
+function sanitize(arr) {
+  if (!Array.isArray(arr) || !arr.length) return null;
+  const out = arr.slice(0, MAX_ITEMS).map(x => Array.isArray(x) ? { name: String(x[0] ?? "").slice(0, 14), prob: cleanProb(x[1] ?? "") } : null);
+  return out.some(o => !o) ? null : out;
+}
+function shareUrl() {
+  return location.origin + location.pathname + "#s=" + b64e(JSON.stringify(items.map(i => [i.name, i.prob])));
+}
+$("share").onclick = async () => {
+  const url = shareUrl();
+  try { await navigator.clipboard.writeText(url); setResult("링크를 복사했어요! 붙여넣어 공유하세요."); }
+  catch (e) { window.prompt("아래 링크를 복사해서 공유하세요", url); }
+};
+$("skip").onchange = save;
+(function loadState() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  if (s && s.skip) $("skip").checked = true;
+  const m = location.hash.match(/^#s=([A-Za-z0-9_-]+)$/);
+  if (m) {
+    try {
+      const arr = sanitize(JSON.parse(b64d(m[1])));
+      if (arr) { items = arr; picks = new Set(); setResult("공유받은 룰렛을 불러왔어요. 룰렛을 눌러 돌려 보세요!"); }
+    } catch (e) {}
+    history.replaceState(null, "", location.pathname + location.search);
+  } else if (s) {
+    const arr = sanitize(s.items);
+    if (arr) items = arr;
+  }
+})();
+
 renderList(); draw();
 matchMedia("(prefers-color-scheme:dark)").addEventListener("change", draw);
 requestAnimationFrame(loop);
