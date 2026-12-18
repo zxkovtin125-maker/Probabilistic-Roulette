@@ -48,6 +48,29 @@ canvas#wheel{width:100%;max-width:600px;height:auto;aspect-ratio:1;cursor:pointe
 .opts .btn{font-size:14px;padding:6px 14px;background:transparent;color:var(--ink);border:2px solid var(--line)}
 .opts label{font-size:14px;display:flex;align-items:center;gap:6px;cursor:pointer;padding:6px 12px;border:2px solid var(--line);border-radius:9px}
 .opts input{width:18px;height:18px;margin:0}
+[hidden]{display:none!important}
+.tool{max-width:900px;margin:0 auto;padding:20px}
+.tool h2{margin:0 0 6px;font-size:28px}
+.trow{display:flex;align-items:center;gap:8px;width:100%;height:54px;border:2px solid var(--line);border-radius:10px;background:var(--card);padding:0 8px 0 14px;margin-bottom:10px}
+.trow:focus-within{border-color:var(--blue)}
+.trow label{width:64px;flex:none;font-weight:600}
+.trow input{flex:1;min-width:0;height:100%;border:0;background:transparent;color:var(--ink);font:inherit;font-size:17px;outline:none}
+.sgn{width:40px;height:36px;flex:none;border:2px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);font-size:17px;cursor:pointer}
+.go{display:block;width:100%;height:54px;font-size:19px}
+#nInfo{height:24px;margin:2px 0 8px;font-size:14px}
+.nout{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:18px;min-height:64px}
+.nbox{min-width:46px;height:46px;padding:0 6px;border:2px solid var(--line);border-radius:10px;display:grid;place-items:center;font-weight:600;background:var(--card);color:var(--ink)}
+.nbox.ex{border-style:dashed;color:var(--mute);background:transparent}
+.nbox.cur{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold)}
+.nbox.hit{color:#fff;border-color:transparent;animation:pop .3s}
+.nbox.skip{border-color:var(--red);color:var(--red);text-decoration:line-through}
+@keyframes pop{0%{transform:scale(1.3)}100%{transform:scale(1)}}
+#nRes{min-height:34px;margin:16px 0 0;font-size:20px;font-weight:700;text-align:center}
+.tabs{display:flex;justify-content:center;gap:12px;padding:8px 20px 28px}
+.tabs button{width:76px;height:60px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15}
+.tabs b{font-size:20px}.tabs span{font-size:11px;color:var(--mute)}
+.tabs button.on{border-color:var(--blue);box-shadow:inset 0 0 0 2px var(--blue)}
+@media (min-width:861px){.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:8px 20px;z-index:4}body{padding-bottom:84px}}
 #fw{position:fixed;inset:0;pointer-events:none;z-index:5}
 #banner{display:none;position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:6;background:var(--gold);color:#fff;font-size:38px;font-weight:800;padding:10px 40px;border:4px solid #fff;border-radius:16px;text-shadow:2px 2px 0 #c88c14;white-space:nowrap}
 @media (max-width:860px){.app{grid-template-columns:1fr}.stage{order:-1}#banner{font-size:26px;padding:8px 24px}}
@@ -55,7 +78,7 @@ canvas#wheel{width:100%;max-width:600px;height:auto;aspect-ratio:1;cursor:pointe
 </style>
 </head>
 <body>
-<div class="app">
+<div class="app" id="v1">
   <section>
     <h1>나만의 확률 룰렛</h1>
     <p class="sub">칸 이름과 확률을 직접 입력하세요</p>
@@ -86,6 +109,22 @@ canvas#wheel{width:100%;max-width:600px;height:auto;aspect-ratio:1;cursor:pointe
     </div>
   </section>
 </div>
+<section class="tool" id="v2" hidden>
+  <h2>숫자 뽑기</h2>
+  <p class="mute">범위의 번호 칸을 훑다가 멈춰요. 제외값이 나오면 건너뛰어요</p>
+  <div class="trow"><label for="nMin">최소값</label><input id="nMin" inputmode="numeric" placeholder="예: 1 (음수 가능)"><button class="sgn" type="button" data-t="nMin" aria-label="부호 바꾸기">±</button></div>
+  <div class="trow"><label for="nMax">최대값</label><input id="nMax" inputmode="numeric" placeholder="최대 100"><button class="sgn" type="button" data-t="nMax" aria-label="부호 바꾸기">±</button></div>
+  <div class="trow"><label for="nCnt">실행</label><input id="nCnt" inputmode="numeric" placeholder="몇 번 실행할까요? (한 번만 입력)"></div>
+  <div class="trow"><label for="nEx">제외값</label><input id="nEx" inputmode="text" placeholder="빼고 싶은 숫자 (여러 개는 쉼표로)"></div>
+  <p id="nInfo"></p>
+  <button class="btn go" id="nGo">뽑기</button>
+  <div class="nout" id="nOut"></div>
+  <p id="nRes" aria-live="polite"></p>
+</section>
+<nav class="tabs" aria-label="화면 선택">
+  <button id="t1" class="on" aria-label="1번 룰렛"><b>1</b><span>룰렛</span></button>
+  <button id="t2" aria-label="2번 숫자 뽑기"><b>2</b><span>숫자뽑기</span></button>
+</nav>
 <canvas id="fw"></canvas>
 <div id="banner">축하합니다!</div>
 
@@ -254,7 +293,7 @@ $("cntBtn").onclick = applyCount;
 $("cntIn").addEventListener("input", e => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 2); });
 $("cntIn").addEventListener("keydown", e => { if (e.key === "Enter") applyCount(); });
 document.addEventListener("keydown", e => {
-  if (e.code === "Space" && !/INPUT|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); startSpin(); }
+  if (e.code === "Space" && !$("v1").hidden && !/INPUT|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); startSpin(); }
 });
 
 /* ---------- 룰렛 그리기 ---------- */
@@ -449,13 +488,121 @@ function loop(now) {
   stepFw(dt);
   requestAnimationFrame(loop);
 }
+/* ---------- 탭 / 숫자 뽑기 ---------- */
+function showTab(n) {
+  $("v1").hidden = n !== 1; $("v2").hidden = n !== 2;
+  $("t1").classList.toggle("on", n === 1); $("t2").classList.toggle("on", n === 2);
+  scrollTo(0, 0);
+}
+$("t1").onclick = () => showTab(1);
+$("t2").onclick = () => showTab(2);
+
+const intRe = /^-?\d+$/, blank = v => v === "" || v === "-";
+function readNums() {
+  const mn = $("nMin").value.trim(), mx = $("nMax").value.trim(), c = $("nCnt").value.trim();
+  if (blank(mn) || blank(mx)) return { err: "최소값과 최대값을 입력하세요.", soft: true };
+  const min = +mn, max = +mx;
+  if (max > 100) return { err: "최대값은 100 이하만 가능해요." };
+  if (min < -100) return { err: "최소값은 -100 이상만 가능해요." };
+  if (min > max) return { err: "최소값이 최대값보다 클 수 없어요." };
+  const total = max - min + 1, ex = new Set();
+  let bad = null;
+  for (const t of $("nEx").value.split(/[,\s]+/).filter(Boolean)) {
+    if (!intRe.test(t)) { bad = t; continue; }
+    ex.add(+t);
+  }
+  const exIn = [...ex].filter(v => v >= min && v <= max).length, base = { min, max, ex, total, exIn };
+  if (bad) return { ...base, err: `제외값 '${bad}'은(는) 정수가 아니에요.` };
+  if (exIn >= total) return { ...base, err: "제외값이 범위 전체예요." };
+  if (c === "") return { ...base, err: `범위 ${total}개 · 실행에 횟수를 입력하세요.`, soft: true };
+  if (+c < 1) return { ...base, err: "실행은 1 이상이어야 해요." };
+  if (+c > total) return { ...base, err: `실행은 범위 개수(${total}개) 이하여야 해요.` };
+  return { ...base, count: +c };
+}
+let nRun = false;
+function renderBoxes(r) {
+  const out = $("nOut"); out.textContent = ""; $("nRes").textContent = "";
+  if (r.min === undefined) return;
+  for (let v = r.min; v <= r.max; v++) {
+    const b = document.createElement("div");
+    b.className = "nbox" + (r.ex.has(v) ? " ex" : ""); b.textContent = v; b.dataset.v = v;
+    out.appendChild(b);
+  }
+}
+function nCheck() {
+  if (nRun) return;
+  const r = readNums(), el = $("nInfo");
+  el.className = r.err ? (r.soft ? "mute" : "no") : "ok";
+  el.textContent = r.err || `범위 ${r.total}개 중 제외 ${r.exIn}개 · ${r.count}번 실행해요.`;
+  $("nGo").disabled = !!r.err;
+  renderBoxes(r);
+}
+[["nMin", /[^\d-]/g, 4], ["nMax", /[^\d-]/g, 4], ["nCnt", /\D/g, 3], ["nEx", /[^\d,\s-]/g, 200]].forEach(([id, bad, len]) => {
+  $(id).addEventListener("input", e => {
+    let v = e.target.value.replace(bad, "");
+    if (id === "nMin" || id === "nMax") v = v.replace(/(?!^)-/g, "");
+    e.target.value = v.slice(0, len); nCheck();
+  });
+});
+document.querySelectorAll(".sgn").forEach(b => b.onclick = () => {
+  const el = $(b.dataset.t);
+  el.value = el.value.startsWith("-") ? el.value.slice(1) : "-" + el.value;
+  nCheck(); el.focus();
+});
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+$("nGo").onclick = async () => {
+  const r = readNums(); if (r.err || nRun) return;
+  nRun = true; ac();
+  const lock = on => {
+    ["nMin", "nMax", "nCnt", "nEx"].forEach(id => $(id).disabled = on);
+    document.querySelectorAll(".sgn").forEach(b => b.disabled = on);
+    $("nGo").disabled = on;
+  };
+  lock(true);
+  renderBoxes(r);
+  const res = $("nRes"), got = [], hops = r.count <= 5 ? 14 : r.count <= 15 ? 9 : 5;
+  let left = [...$("nOut").children];
+  res.textContent = "뽑는 중...";
+  for (let k = 0; k < r.count; k++) {
+    const target = left[Math.floor(Math.random() * left.length)];
+    let prev = null;
+    for (let h = 0; h < hops; h++) {
+      const last = h === hops - 1;
+      let pick = last ? target : left[Math.floor(Math.random() * left.length)];
+      if (!last && left.length > 1 && pick === prev) pick = left[(left.indexOf(pick) + 1) % left.length];
+      if (prev) prev.classList.remove("cur");
+      pick.classList.add("cur"); prev = pick; sndTick();
+      await sleep(30 + (h / (hops - 1)) ** 2 * 170);
+    }
+    prev.classList.remove("cur");
+    left = left.filter(b => b !== target);
+    const v = +target.dataset.v;
+    if (r.ex.has(v)) { target.classList.add("skip"); sndPop(); }
+    else {
+      target.classList.add("hit"); target.style.background = COLORS[got.length % COLORS.length];
+      got.push(v); tone(880, 0.15, "sine", 0.14);
+    }
+    res.textContent = got.length ? "나온 번호 " + got.join(" ") : "뽑는 중...";
+    await sleep(450);
+  }
+  res.textContent = got.length ? "나온 번호 " + got.join(" ") : "나온 번호 없음 (전부 제외값이 나왔어요)";
+  if (got.length) sndWin(false);
+  nRun = false; lock(false);
+};
+nCheck();
+
 /* ---------- 저장 / 공유 링크 ---------- */
 const KEY = "roulette-state-v1";
-let saveT = 0;
+let saveT = 0, holdSnap = null;   // holdSnap: 공유 링크로 열었을 때, 내가 고치기 전에는 저장하지 않음
+const snap = () => JSON.stringify(items.map(i => [i.name, i.prob]));
 function save() {
   clearTimeout(saveT);
   saveT = setTimeout(() => {
-    try { localStorage.setItem(KEY, JSON.stringify({ items: items.map(i => [i.name, i.prob]), skip: $("skip").checked })); } catch (e) {}
+    try {
+      localStorage.setItem(KEY + "-skip", $("skip").checked ? "1" : "0");
+      if (holdSnap !== null) { if (snap() === holdSnap) return; holdSnap = null; }
+      localStorage.setItem(KEY, snap());
+    } catch (e) {}
   }, 300);
 }
 const b64e = s => {
@@ -489,16 +636,16 @@ $("skip").onchange = save;
 (function loadState() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-  if (s && s.skip) $("skip").checked = true;
+  try { if (localStorage.getItem(KEY + "-skip") === "1" || (s && s.skip)) $("skip").checked = true; } catch (e) {}
   const m = location.hash.match(/^#s=([A-Za-z0-9_-]+)$/);
   if (m) {
     try {
       const arr = sanitize(JSON.parse(b64d(m[1])));
-      if (arr) { items = arr; picks = new Set(); setResult("공유받은 룰렛을 불러왔어요. 룰렛을 눌러 돌려 보세요!"); }
+      if (arr) { items = arr; picks = new Set(); holdSnap = snap(); setResult("공유받은 룰렛을 불러왔어요. 룰렛을 눌러 돌려 보세요!"); }
     } catch (e) {}
     history.replaceState(null, "", location.pathname + location.search);
-  } else if (s) {
-    const arr = sanitize(s.items);
+  } else {
+    const arr = sanitize(Array.isArray(s) ? s : s && s.items);
     if (arr) items = arr;
   }
 })();
