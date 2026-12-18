@@ -505,6 +505,7 @@ function readNums() {
   if (max > 100) return { err: "최대값은 100 이하만 가능해요." };
   if (min < -100) return { err: "최소값은 -100 이상만 가능해요." };
   if (min > max) return { err: "최소값이 최대값보다 클 수 없어요." };
+  if (max - min + 1 > 100) return { err: `범위는 100개 이하만 가능해요. (지금 ${max - min + 1}개)` };
   const total = max - min + 1, ex = new Set();
   let bad = null;
   for (const t of $("nEx").value.split(/[,\s]+/).filter(Boolean)) {
