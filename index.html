@@ -42,7 +42,7 @@ h1{margin:0 0 6px;font-size:28px}
 #pickInfo{height:20px}
 .ok{color:var(--green)}.no{color:var(--red)}
 .stage{text-align:center}
-canvas#wheel{width:100%;max-width:600px;height:auto;aspect-ratio:1}
+canvas#wheel{width:100%;max-width:600px;height:auto;aspect-ratio:1;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 #result{margin:4px 0 0;font-size:18px;font-weight:600;min-height:28px}
 #snd{font-size:14px;padding:6px 14px;margin-top:6px;background:transparent;color:var(--ink);border:2px solid var(--line)}
 #fw{position:fixed;inset:0;pointer-events:none;z-index:5}
@@ -74,8 +74,8 @@ canvas#wheel{width:100%;max-width:600px;height:auto;aspect-ratio:1}
     </div>
   </section>
   <section class="stage">
-    <canvas id="wheel" width="600" height="600" aria-label="룰렛"></canvas>
-    <p id="result" aria-live="polite">확률을 설정하고 룰렛을 돌려 보세요!</p>
+    <canvas id="wheel" width="600" height="600" aria-label="룰렛 (누르면 돌아갑니다)"></canvas>
+    <p id="result" aria-live="polite">확률을 설정하고 룰렛을 눌러 돌려 보세요!</p>
     <button class="btn" id="snd" aria-label="효과음 켜기/끄기"></button>
   </section>
 </div>
@@ -218,6 +218,11 @@ $("add").onclick = () => {
 $("avg").onclick = () => { setAverage(); setResult("모든 칸을 똑같은 확률로 맞췄어요. (합계 100%)"); renderList(); draw(); };
 $("rand").onclick = () => { setRandom(); setResult("모든 칸에 랜덤 확률을 배정했어요! (합계 100%)"); renderList(); draw(); };
 $("spin").onclick = startSpin;
+$("wheel").addEventListener("click", () => {
+  if (spinning) return;
+  if (!valid()) return setResult("확률 합계를 100%로 맞춰야 돌릴 수 있어요.");
+  startSpin();
+});
 
 function applyCount() {
   if (spinning) return;
