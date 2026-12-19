@@ -631,8 +631,7 @@ function save() {
   saveT = setTimeout(() => {
     try {
       localStorage.setItem(KEY + "-skip", $("skip").checked ? "1" : "0");
-      if (holdSnap !== null) { if (snap() === holdSnap) return; holdSnap = null; }
-      localStorage.setItem(KEY, snap());
+
     } catch (e) {}
   }, 300);
 }
@@ -674,10 +673,8 @@ $("skip").onchange = save;
       const arr = sanitize(JSON.parse(b64d(m[1])));
       if (arr) { items = arr; picks = new Set(); holdSnap = snap(); setResult("공유받은 룰렛을 불러왔어요. 룰렛을 눌러 돌려 보세요!"); }
     } catch (e) {}
-    history.replaceState(null, "", location.pathname + location.search);
   } else {
-    const arr = sanitize(Array.isArray(s) ? s : s && s.items);
-    if (arr) items = arr;
+    try { localStorage.removeItem(KEY); } catch (e) {}   // 예전에 저장된 룰렛 정리
   }
 })();
 
