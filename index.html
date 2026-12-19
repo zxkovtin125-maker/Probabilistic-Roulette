@@ -64,6 +64,12 @@ canvas#wheel{width:100%;max-width:600px;height:auto;aspect-ratio:1;cursor:pointe
 .nbox.cur{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold)}
 .nbox.hit{color:#fff;border-color:transparent;animation:pop .3s}
 .nbox.skip{border-color:var(--red);color:var(--red);text-decoration:line-through}
+.nbox{position:relative}
+.nbox[data-n]::after{content:"×" attr(data-n);position:absolute;top:-9px;right:-7px;font-size:11px;line-height:16px;padding:0 5px;border-radius:8px;background:var(--ink);color:var(--bg);text-decoration:none}
+.ntog{display:flex;gap:10px;margin-bottom:10px}
+.ntog label{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;height:46px;border:2px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer;font-weight:600}
+.ntog input{width:18px;height:18px;margin:0}
+.ntog label:has(input:checked){border-color:var(--blue);box-shadow:inset 0 0 0 2px var(--blue)}
 @keyframes pop{0%{transform:scale(1.3)}100%{transform:scale(1)}}
 #nRes{min-height:34px;margin:16px 0 0;font-size:20px;font-weight:700;text-align:center}
 .tabs{display:flex;justify-content:center;gap:12px;padding:8px 20px 28px}
@@ -116,6 +122,10 @@ canvas#wheel{width:100%;max-width:600px;height:auto;aspect-ratio:1;cursor:pointe
   <div class="trow"><label for="nMax">최대값</label><input id="nMax" inputmode="numeric" placeholder="최대 100"><button class="sgn" type="button" data-t="nMax" aria-label="부호 바꾸기">±</button></div>
   <div class="trow"><label for="nCnt">실행</label><input id="nCnt" inputmode="numeric" placeholder="몇 번 실행할까요? (한 번만 입력)"></div>
   <div class="trow"><label for="nEx">제외값</label><input id="nEx" inputmode="text" placeholder="빼고 싶은 숫자 (여러 개는 쉼표로)"></div>
+  <div class="ntog">
+    <label><input type="checkbox" id="nSort"> 정렬</label>
+    <label><input type="checkbox" id="nDup"> 중복허용</label>
+  </div>
   <p id="nInfo"></p>
   <button class="btn go" id="nGo">뽑기</button>
   <div class="nout" id="nOut"></div>
@@ -513,12 +523,14 @@ function readNums() {
     ex.add(+t);
   }
   const exIn = [...ex].filter(v => v >= min && v <= max).length, base = { min, max, ex, total, exIn };
+  const dup = $("nDup").checked;
   if (bad) return { ...base, err: `제외값 '${bad}'은(는) 정수가 아니에요.` };
   if (exIn >= total) return { ...base, err: "제외값이 범위 전체예요." };
   if (c === "") return { ...base, err: `범위 ${total}개 · 실행에 횟수를 입력하세요.`, soft: true };
   if (+c < 1) return { ...base, err: "실행은 1 이상이어야 해요." };
-  if (+c > total) return { ...base, err: `실행은 범위 개수(${total}개) 이하여야 해요.` };
-  return { ...base, count: +c };
+  if (dup && +c > 500) return { ...base, err: "중복허용일 때 실행은 500 이하만 가능해요." };
+  if (!dup && +c > total) return { ...base, err: `실행은 범위 개수(${total}개) 이하여야 해요. (중복허용을 켜면 500까지)` };
+  return { ...base, count: +c, dup };
 }
 let nRun = false;
 function renderBoxes(r) {
@@ -534,7 +546,7 @@ function nCheck() {
   if (nRun) return;
   const r = readNums(), el = $("nInfo");
   el.className = r.err ? (r.soft ? "mute" : "no") : "ok";
-  el.textContent = r.err || `범위 ${r.total}개 중 제외 ${r.exIn}개 · ${r.count}번 실행해요.`;
+  el.textContent = r.err || `범위 ${r.total}개 중 제외 ${r.exIn}개 · ${r.count}번 실행해요${r.dup ? " (중복 가능)" : ""}.`;
   $("nGo").disabled = !!r.err;
   renderBoxes(r);
 }
@@ -551,42 +563,60 @@ document.querySelectorAll(".sgn").forEach(b => b.onclick = () => {
   nCheck(); el.focus();
 });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+$("nSort").onchange = $("nDup").onchange = nCheck;
 $("nGo").onclick = async () => {
   const r = readNums(); if (r.err || nRun) return;
   nRun = true; ac();
   const lock = on => {
-    ["nMin", "nMax", "nCnt", "nEx"].forEach(id => $(id).disabled = on);
+    ["nMin", "nMax", "nCnt", "nEx", "nSort", "nDup"].forEach(id => $(id).disabled = on);
     document.querySelectorAll(".sgn").forEach(b => b.disabled = on);
     $("nGo").disabled = on;
   };
   lock(true);
   renderBoxes(r);
-  const res = $("nRes"), got = [], hops = r.count <= 5 ? 14 : r.count <= 15 ? 9 : 5;
-  let left = [...$("nOut").children];
+  const n = r.count, sort = $("nSort").checked, res = $("nRes"), got = [], hit = new Map();
+  const boxes = [...$("nOut").children];
+  let left = boxes.slice();
+  const fast = n > 100, hops = n <= 5 ? 14 : n <= 15 ? 9 : n <= 40 ? 3 : 1;
+  const pause = n <= 15 ? 450 : n <= 40 ? 60 : 25, anim = !fast && n <= 40;
+  const finalText = () => {
+    if (!got.length) return "나온 번호 없음 (전부 제외값이 나왔어요)";
+    if (sort && r.dup) {
+      const m = new Map(); got.forEach(v => m.set(v, (m.get(v) || 0) + 1));
+      return "나온 번호 " + [...m].sort((x, y) => x[0] - y[0]).map(([v, c]) => `${v}(${c})`).join(" ");
+    }
+    return "나온 번호 " + (sort ? got.slice().sort((x, y) => x - y) : got).join(" ");
+  };
+  res.style.fontSize = n > 40 ? "16px" : "";
   res.textContent = "뽑는 중...";
-  for (let k = 0; k < r.count; k++) {
-    const target = left[Math.floor(Math.random() * left.length)];
-    let prev = null;
-    for (let h = 0; h < hops; h++) {
-      const last = h === hops - 1;
-      let pick = last ? target : left[Math.floor(Math.random() * left.length)];
-      if (!last && left.length > 1 && pick === prev) pick = left[(left.indexOf(pick) + 1) % left.length];
-      if (prev) prev.classList.remove("cur");
-      pick.classList.add("cur"); prev = pick; sndTick();
-      await sleep(30 + (h / (hops - 1)) ** 2 * 170);
+  for (let k = 0; k < n; k++) {
+    const pool = r.dup ? boxes : left;
+    const target = pool[Math.floor(Math.random() * pool.length)];
+    if (!fast) {
+      let prev = null;
+      for (let h = 0; h < hops; h++) {
+        const last = h === hops - 1;
+        let pick = last ? target : pool[Math.floor(Math.random() * pool.length)];
+        if (!last && pool.length > 1 && pick === prev) pick = pool[(pool.indexOf(pick) + 1) % pool.length];
+        if (prev) prev.classList.remove("cur");
+        pick.classList.add("cur"); prev = pick; sndTick();
+        await sleep(hops === 1 ? 25 : 30 + (h / (hops - 1)) ** 2 * (n <= 15 ? 170 : 40));
+      }
+      prev.classList.remove("cur");
     }
-    prev.classList.remove("cur");
-    left = left.filter(b => b !== target);
-    const v = +target.dataset.v;
-    if (r.ex.has(v)) { target.classList.add("skip"); sndPop(); }
+    if (!r.dup) left = left.filter(b => b !== target);
+    const v = +target.dataset.v, c = (hit.get(target) || 0) + 1;
+    hit.set(target, c);
+    if (c > 1) target.dataset.n = c;
+    if (r.ex.has(v)) { target.classList.add("skip"); if (anim) sndPop(); }
     else {
-      target.classList.add("hit"); target.style.background = COLORS[got.length % COLORS.length];
-      got.push(v); tone(880, 0.15, "sine", 0.14);
+      if (c === 1) target.style.background = COLORS[(hit.size - 1) % COLORS.length];
+      target.classList.remove("hit"); void target.offsetWidth; target.classList.add("hit");
+      got.push(v); if (anim) tone(880, 0.15, "sine", 0.14);
     }
-    res.textContent = got.length ? "나온 번호 " + got.join(" ") : "뽑는 중...";
-    await sleep(450);
+    if (!fast) { res.textContent = got.length ? "나온 번호 " + got.join(" ") : "뽑는 중..."; await sleep(pause); }
   }
-  res.textContent = got.length ? "나온 번호 " + got.join(" ") : "나온 번호 없음 (전부 제외값이 나왔어요)";
+  res.textContent = finalText();
   if (got.length) sndWin(false);
   nRun = false; lock(false);
 };
